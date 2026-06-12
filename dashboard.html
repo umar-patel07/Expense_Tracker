@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Expense Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar">
+  <div class="logo">
+    <span class="logo-icon">💰</span>
+    <span class="logo-text">SpendWise</span>
+  </div>
+  <nav class="nav">
+    <a href="/" class="nav-link active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      Dashboard
+    </a>
+    <a href="#" class="nav-link" onclick="openModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Add Transaction
+    </a>
+    <a href="#analytics" class="nav-link">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Analytics
+    </a>
+  </nav>
+  <div class="sidebar-balance">
+    <p class="sb-label">Current Balance</p>
+    <p class="sb-amount {% if balance >= 0 %}green{% else %}red{% endif %}">
+      ₹{{ '{:,.0f}'.format(balance) }}
+    </p>
+  </div>
+</aside>
+
+<!-- ── Main ── -->
+<main class="main">
+
+  <!-- Header -->
+  <header class="topbar">
+    <div>
+      <h1 class="page-title">{{ month_name }}</h1>
+      <p class="page-sub">Your financial overview</p>
+    </div>
+    <div class="topbar-right">
+      <select class="month-select" onchange="location.href='/?month='+this.value">
+        {% for m in months %}
+          <option value="{{ m.value }}" {% if m.value == selected_month %}selected{% endif %}>{{ m.label }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn-add" onclick="openModal()">+ Add</button>
+    </div>
+  </header>
+
+  <!-- Summary cards -->
+  <div class="cards">
+    <div class="card card-income">
+      <p class="card-label">Total Income</p>
+      <p class="card-amount">₹{{ '{:,.0f}'.format(total_income) }}</p>
+    </div>
+    <div class="card card-expense">
+      <p class="card-label">Total Expenses</p>
+      <p class="card-amount">₹{{ '{:,.0f}'.format(total_expense) }}</p>
+    </div>
+    <div class="card card-balance">
+      <p class="card-label">Net Balance</p>
+      <p class="card-amount {% if balance >= 0 %}positive{% else %}negative{% endif %}">
+        {% if balance >= 0 %}+{% endif %}₹{{ '{:,.0f}'.format(balance) }}
+      </p>
+    </div>
+    <div class="card card-txn">
+      <p class="card-label">Transactions</p>
+      <p class="card-amount">{{ transactions|length }}</p>
+    </div>
+  </div>
+
+  <!-- Analytics charts -->
+  <section id="analytics" class="analytics-grid">
+    <div class="chart-box">
+      <h3 class="chart-title">Daily Trend</h3>
+      <canvas id="lineChart" height="200"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3 class="chart-title">Expenses by Category</h3>
+      <canvas id="pieChart" height="200"></canvas>
+    </div>
+    <div class="chart-box chart-box-full">
+      <h3 class="chart-title">Last 6 Months Overview</h3>
+      <canvas id="barChart" height="120"></canvas>
+    </div>
+  </section>
+
+  <!-- Transactions table -->
+  <section class="txn-section">
+    <h3 class="section-heading">Transactions</h3>
+    {% if transactions %}
+    <div class="table-wrap">
+      <table class="txn-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Title</th>
+            <th>Category</th>
+            <th>Type</th>
+            <th>Amount</th>
+            <th>Note</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in transactions %}
+          <tr>
+            <td class="td-date">{{ t.date.strftime('%d %b') }}</td>
+            <td class="td-title">{{ t.title }}</td>
+            <td><span class="cat-badge">{{ t.category }}</span></td>
+            <td>
+              <span class="type-badge {{ t.type }}">{{ t.type }}</span>
+            </td>
+            <td class="td-amount {{ t.type }}">
+              {% if t.type == 'income' %}+{% else %}-{% endif %}₹{{ '{:,.0f}'.format(t.amount) }}
+            </td>
+            <td class="td-note">{{ t.note or '—' }}</td>
+            <td>
+              <form method="POST" action="/delete/{{ t.id }}" onsubmit="return confirm('Delete this transaction?')">
+                <button type="submit" class="btn-delete">✕</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p>No transactions for this month.</p>
+      <button class="btn-add" onclick="openModal()">Add your first transaction</button>
+    </div>
+    {% endif %}
+  </section>
+</main>
+
+<!-- ── Add Transaction Modal ── -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Add Transaction</h2>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+
+    <!-- Type toggle -->
+    <div class="type-toggle">
+      <button class="toggle-btn active" id="btnExpense" onclick="setType('expense')">Expense</button>
+      <button class="toggle-btn" id="btnIncome" onclick="setType('income')">Income</button>
+    </div>
+
+    <form method="POST" action="/add">
+      <input type="hidden" name="type" id="typeInput" value="expense">
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" name="title" placeholder="e.g. Lunch, Salary" required>
+        </div>
+        <div class="form-group">
+          <label>Amount (₹)</label>
+          <input type="number" name="amount" placeholder="0.00" min="0.01" step="0.01" required>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Category</label>
+          <select name="category" id="categorySelect" required>
+            <optgroup label="Expense Categories" id="expCats">
+              {% for c in expense_categories %}
+              <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </optgroup>
+            <optgroup label="Income Categories" id="incCats" style="display:none">
+              {% for c in income_categories %}
+              <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date</label>
+          <input type="date" name="date" id="dateInput" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Note (optional)</label>
+        <input type="text" name="note" placeholder="Any extra info...">
+      </div>
+
+      <button type="submit" class="btn-submit">Add Transaction</button>
+    </form>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script>
+  const SELECTED_MONTH = "{{ selected_month }}";
+</script>
+</body>
+</html>
